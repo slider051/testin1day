@@ -135,6 +135,128 @@ app.get('/api/champion/:championId', async (req, res) => {
   }
 });
 
+// Get recent matches by PUUID
+app.get('/api/matches/:puuid', async (req, res) => {
+  try {
+    const { puuid } = req.params;
+    const count = req.query.count || 5;
+    const cacheKey = `matches-${puuid}-${count}`;
+
+    // Check cache
+    const cached = requestCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
+      return res.json(cached.data);
+    }
+
+    const matchesUrl = `https://asia.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=${count}`;
+    const response = await axios.get(matchesUrl, {
+      headers: { 'X-Riot-Token': RIOT_API_KEY }
+    });
+
+    // Cache the response
+    requestCache.set(cacheKey, {
+      timestamp: Date.now(),
+      data: response.data
+    });
+
+    res.json(response.data);
+  } catch (error) {
+    console.error('Error fetching matches:', error.response?.data || error.message);
+    res.status(error.response?.status || 500).json({
+      error: error.response?.data?.status?.message || 'Failed to fetch matches'
+    });
+  }
+});
+
+// Get match details by match ID
+app.get('/api/match/:matchId', async (req, res) => {
+  try {
+    const { matchId } = req.params;
+    const cacheKey = `match-${matchId}`;
+
+    // Check cache
+    const cached = requestCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 3600000) { // 1 hour cache for completed matches
+      return res.json(cached.data);
+    }
+
+    const matchUrl = `https://asia.api.riotgames.com/lol/match/v5/matches/${matchId}`;
+    const response = await axios.get(matchUrl, {
+      headers: { 'X-Riot-Token': RIOT_API_KEY }
+    });
+
+    const matchData = response.data;
+
+    // Extract team statistics
+    const blueTeam = matchData.info.teams.find(t => t.teamId === 100);
+    const redTeam = matchData.info.teams.find(t => t.teamId === 200);
+
+    // Calculate team gold totals
+    const blueGold = matchData.info.participants
+      .filter(p => p.teamId === 100)
+      .reduce((sum, p) => sum + p.goldEarned, 0);
+
+    const redGold = matchData.info.participants
+      .filter(p => p.teamId === 200)
+      .reduce((sum, p) => sum + p.goldEarned, 0);
+
+    const result = {
+      matchId: matchData.metadata.matchId,
+      gameCreation: matchData.info.gameCreation,
+      gameDuration: matchData.info.gameDuration,
+      gameMode: matchData.info.gameMode,
+      gameType: matchData.info.gameType,
+      queueId: matchData.info.queueId,
+      participants: matchData.info.participants,
+      teams: {
+        blue: {
+          teamId: 100,
+          win: blueTeam.win,
+          gold: blueGold,
+          objectives: {
+            baron: blueTeam.objectives.baron.kills,
+            dragon: blueTeam.objectives.dragon.kills,
+            riftHerald: blueTeam.objectives.riftHerald.kills,
+            tower: blueTeam.objectives.tower.kills,
+            inhibitor: blueTeam.objectives.inhibitor.kills
+          },
+          kills: matchData.info.participants
+            .filter(p => p.teamId === 100)
+            .reduce((sum, p) => sum + p.kills, 0)
+        },
+        red: {
+          teamId: 200,
+          win: redTeam.win,
+          gold: redGold,
+          objectives: {
+            baron: redTeam.objectives.baron.kills,
+            dragon: redTeam.objectives.dragon.kills,
+            riftHerald: redTeam.objectives.riftHerald.kills,
+            tower: redTeam.objectives.tower.kills,
+            inhibitor: redTeam.objectives.inhibitor.kills
+          },
+          kills: matchData.info.participants
+            .filter(p => p.teamId === 200)
+            .reduce((sum, p) => sum + p.kills, 0)
+        }
+      }
+    };
+
+    // Cache the response
+    requestCache.set(cacheKey, {
+      timestamp: Date.now(),
+      data: result
+    });
+
+    res.json(result);
+  } catch (error) {
+    console.error('Error fetching match details:', error.response?.data || error.message);
+    res.status(error.response?.status || 500).json({
+      error: error.response?.data?.status?.message || 'Failed to fetch match details'
+    });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   console.log(`Open http://localhost:${PORT} to view the app`);

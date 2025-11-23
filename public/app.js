@@ -1,6 +1,7 @@
 const API_BASE = window.location.origin;
 
 let currentSummonerId = null;
+let currentPuuid = null;
 let lastRefreshTime = 0;
 const REFRESH_COOLDOWN = 120000; // 2 minutes in milliseconds
 
@@ -32,6 +33,7 @@ async function searchSummoner() {
 
         const summoner = await response.json();
         currentSummonerId = summoner.id;
+        currentPuuid = summoner.puuid;
 
         // Display summoner info
         displaySummonerInfo(summoner);
@@ -280,6 +282,195 @@ function formatGameTime(seconds) {
     const minutes = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${minutes}분 ${secs}초`;
+}
+
+// Load recent matches
+async function loadRecentMatches() {
+    if (!currentPuuid) {
+        alert('먼저 소환사를 검색해주세요.');
+        return;
+    }
+
+    const matchesList = document.getElementById('matchesList');
+    matchesList.innerHTML = '<p class="loading">로딩 중...</p>';
+
+    try {
+        const response = await fetch(`${API_BASE}/api/matches/${currentPuuid}?count=5`);
+
+        if (!response.ok) {
+            throw new Error('최근 게임을 불러올 수 없습니다.');
+        }
+
+        const matchIds = await response.json();
+
+        if (matchIds.length === 0) {
+            matchesList.innerHTML = '<p class="no-matches">최근 게임이 없습니다.</p>';
+            return;
+        }
+
+        matchesList.innerHTML = '';
+
+        // Load each match details
+        for (const matchId of matchIds) {
+            await displayMatchCard(matchId, matchesList);
+        }
+    } catch (error) {
+        matchesList.innerHTML = `<p class="error">${error.message}</p>`;
+        console.error('Error loading matches:', error);
+    }
+}
+
+async function displayMatchCard(matchId, container) {
+    try {
+        const response = await fetch(`${API_BASE}/api/match/${matchId}`);
+
+        if (!response.ok) {
+            throw new Error('매치 정보를 불러올 수 없습니다.');
+        }
+
+        const match = await response.json();
+
+        const matchCard = document.createElement('div');
+        matchCard.className = 'match-card';
+
+        const gameDate = new Date(match.gameCreation);
+        const duration = formatGameTime(match.gameDuration);
+        const gameMode = getGameMode(match.queueId);
+
+        const blueTeam = match.teams.blue;
+        const redTeam = match.teams.red;
+
+        const goldDiff = blueTeam.gold - redTeam.gold;
+        const goldDiffText = goldDiff >= 0
+            ? `블루팀 +${goldDiff.toLocaleString()}`
+            : `레드팀 +${Math.abs(goldDiff).toLocaleString()}`;
+
+        matchCard.innerHTML = `
+            <div class="match-header">
+                <div class="match-info">
+                    <h4>${gameMode}</h4>
+                    <p class="match-date">${gameDate.toLocaleDateString('ko-KR')} ${gameDate.toLocaleTimeString('ko-KR')}</p>
+                    <p class="match-duration">게임 시간: ${duration}</p>
+                </div>
+                <div class="match-result ${blueTeam.win ? 'blue-win' : 'red-win'}">
+                    ${blueTeam.win ? '블루팀 승리' : '레드팀 승리'}
+                </div>
+            </div>
+
+            <div class="match-stats">
+                <div class="team-stats blue">
+                    <h5>블루팀</h5>
+                    <div class="stat-item">
+                        <span>💰 골드:</span>
+                        <strong>${blueTeam.gold.toLocaleString()}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>⚔️ 킬:</span>
+                        <strong>${blueTeam.kills}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>🐉 드래곤:</span>
+                        <strong>${blueTeam.objectives.dragon}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>👹 바론:</span>
+                        <strong>${blueTeam.objectives.baron}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>🗼 타워:</span>
+                        <strong>${blueTeam.objectives.tower}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>🛡️ 억제기:</span>
+                        <strong>${blueTeam.objectives.inhibitor}</strong>
+                    </div>
+                </div>
+
+                <div class="gold-difference">
+                    <h5>골드 차이</h5>
+                    <div class="gold-diff-bar">
+                        <div class="gold-diff-blue" style="width: ${Math.abs(goldDiff) > 0 ? (goldDiff > 0 ? 100 : 50) : 50}%">
+                            ${goldDiff > 0 ? goldDiffText : ''}
+                        </div>
+                        <div class="gold-diff-red" style="width: ${Math.abs(goldDiff) > 0 ? (goldDiff < 0 ? 100 : 50) : 50}%">
+                            ${goldDiff < 0 ? goldDiffText : ''}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="team-stats red">
+                    <h5>레드팀</h5>
+                    <div class="stat-item">
+                        <span>💰 골드:</span>
+                        <strong>${redTeam.gold.toLocaleString()}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>⚔️ 킬:</span>
+                        <strong>${redTeam.kills}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>🐉 드래곤:</span>
+                        <strong>${redTeam.objectives.dragon}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>👹 바론:</span>
+                        <strong>${redTeam.objectives.baron}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>🗼 타워:</span>
+                        <strong>${redTeam.objectives.tower}</strong>
+                    </div>
+                    <div class="stat-item">
+                        <span>🛡️ 억제기:</span>
+                        <strong>${redTeam.objectives.inhibitor}</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="objectives-comparison">
+                <h5>📊 오브젝트 비교</h5>
+                <div class="objective-bars">
+                    <div class="objective-bar-row">
+                        <span class="objective-label">드래곤</span>
+                        <div class="objective-bar-container">
+                            <div class="objective-bar blue" style="width: ${(blueTeam.objectives.dragon / (blueTeam.objectives.dragon + redTeam.objectives.dragon + 0.1)) * 100}%">
+                                ${blueTeam.objectives.dragon}
+                            </div>
+                            <div class="objective-bar red" style="width: ${(redTeam.objectives.dragon / (blueTeam.objectives.dragon + redTeam.objectives.dragon + 0.1)) * 100}%">
+                                ${redTeam.objectives.dragon}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="objective-bar-row">
+                        <span class="objective-label">바론</span>
+                        <div class="objective-bar-container">
+                            <div class="objective-bar blue" style="width: ${(blueTeam.objectives.baron / (blueTeam.objectives.baron + redTeam.objectives.baron + 0.1)) * 100}%">
+                                ${blueTeam.objectives.baron}
+                            </div>
+                            <div class="objective-bar red" style="width: ${(redTeam.objectives.baron / (blueTeam.objectives.baron + redTeam.objectives.baron + 0.1)) * 100}%">
+                                ${redTeam.objectives.baron}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="objective-bar-row">
+                        <span class="objective-label">타워</span>
+                        <div class="objective-bar-container">
+                            <div class="objective-bar blue" style="width: ${(blueTeam.objectives.tower / (blueTeam.objectives.tower + redTeam.objectives.tower + 0.1)) * 100}%">
+                                ${blueTeam.objectives.tower}
+                            </div>
+                            <div class="objective-bar red" style="width: ${(redTeam.objectives.tower / (blueTeam.objectives.tower + redTeam.objectives.tower + 0.1)) * 100}%">
+                                ${redTeam.objectives.tower}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        container.appendChild(matchCard);
+    } catch (error) {
+        console.error(`Error loading match ${matchId}:`, error);
+    }
 }
 
 // Handle Enter key in search inputs
