@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LOL 인게임 시각화</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎮 League of Legends 인게임 시각화</h1>
+            <p class="subtitle">플레이어 검색 및 실시간 게임 현황 분석</p>
+        </header>
+
+        <div class="search-section">
+            <div class="search-box">
+                <input type="text" id="gameName" placeholder="게임 닉네임 (예: 소다팝)" />
+                <span class="tag-separator">#</span>
+                <input type="text" id="tagLine" placeholder="태그 (예: SODA)" />
+                <button id="searchBtn" onclick="searchSummoner()">검색</button>
+            </div>
+            <div id="errorMessage" class="error-message"></div>
+            <div id="cacheNotice" class="cache-notice"></div>
+        </div>
+
+        <div id="summonerInfo" class="summoner-info hidden">
+            <h2>소환사 정보</h2>
+            <div class="summoner-card">
+                <img id="summonerIcon" class="summoner-icon" src="" alt="Summoner Icon">
+                <div class="summoner-details">
+                    <p class="summoner-name"><strong id="summonerName"></strong></p>
+                    <p>레벨: <span id="summonerLevel"></span></p>
+                </div>
+            </div>
+            <div id="gameStatus" class="game-status"></div>
+
+            <div class="recent-matches-section">
+                <h3>📜 최근 게임 분석</h3>
+                <button id="loadMatchesBtn" class="load-matches-btn" onclick="loadRecentMatches()">
+                    최근 게임 불러오기
+                </button>
+                <div id="matchesList" class="matches-list"></div>
+            </div>
+        </div>
+
+        <div id="gameData" class="game-data hidden">
+            <h2>📊 실시간 게임 분석</h2>
+
+            <div class="game-info">
+                <p><strong>게임 모드:</strong> <span id="gameMode"></span></p>
+                <p><strong>게임 시간:</strong> <span id="gameTime"></span></p>
+            </div>
+
+            <div class="objectives-section">
+                <h3>🏆 오브젝트 현황</h3>
+                <div class="objectives-grid">
+                    <div class="objective-card blue">
+                        <h4>블루팀</h4>
+                        <div class="objective-items">
+                            <div class="objective-item">
+                                <span class="objective-icon">🐉</span>
+                                <span>드래곤: <strong id="blueDragons">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">🦀</span>
+                                <span>전령: <strong id="blueRiftHeralds">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">👹</span>
+                                <span>바론: <strong id="blueBarons">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">🗼</span>
+                                <span>타워: <strong id="blueTowers">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">🛡️</span>
+                                <span>억제기: <strong id="blueInhibitors">0</strong></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="objective-card red">
+                        <h4>레드팀</h4>
+                        <div class="objective-items">
+                            <div class="objective-item">
+                                <span class="objective-icon">🐉</span>
+                                <span>드래곤: <strong id="redDragons">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">🦀</span>
+                                <span>전령: <strong id="redRiftHeralds">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">👹</span>
+                                <span>바론: <strong id="redBarons">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">🗼</span>
+                                <span>타워: <strong id="redTowers">0</strong></span>
+                            </div>
+                            <div class="objective-item">
+                                <span class="objective-icon">🛡️</span>
+                                <span>억제기: <strong id="redInhibitors">0</strong></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="gold-section">
+                <h3>💰 골드 현황</h3>
+                <div class="gold-chart">
+                    <div class="gold-bars">
+                        <div class="gold-bar-container blue">
+                            <div id="blueGoldBar" class="gold-bar"></div>
+                            <span id="blueGold" class="gold-amount">0</span>
+                        </div>
+                        <div class="gold-bar-container red">
+                            <div id="redGoldBar" class="gold-bar"></div>
+                            <span id="redGold" class="gold-amount">0</span>
+                        </div>
+                    </div>
+                    <div id="goldDiff" class="gold-diff"></div>
+                </div>
+            </div>
+
+            <div class="teams-section">
+                <h3>👥 팀 구성</h3>
+                <div class="teams-grid">
+                    <div class="team-card blue">
+                        <h4>블루팀</h4>
+                        <div id="blueTeam" class="team-players"></div>
+                    </div>
+                    <div class="team-card red">
+                        <h4>레드팀</h4>
+                        <div id="redTeam" class="team-players"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="prediction-section">
+                <h3>🎯 승률 예측</h3>
+                <div id="prediction" class="prediction-box"></div>
+            </div>
+
+            <button id="refreshBtn" class="refresh-btn" onclick="refreshGameData()">
+                🔄 새로고침
+            </button>
+            <div id="refreshTimer" class="refresh-timer"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
